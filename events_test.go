@@ -16,7 +16,7 @@ const messageContext = `"email_id":"em_1","created_at":"2026-08-13T09:00:00Z","d
 // eventFixtures is one payload per modelled event type.
 //
 // They live here rather than under testdata/ because .jscpd.json excludes *_test.go by path but
-// not testdata/, and eleven near-identical JSON documents would otherwise eat the duplication
+// not testdata/, and twelve near-identical JSON documents would otherwise eat the duplication
 // budget. The map is keyed by event type so the catalogue guard below can match it against
 // mailkube.EventTypes() in both directions.
 var eventFixtures = map[string]string{
@@ -42,6 +42,9 @@ var eventFixtures = map[string]string{
 	mailkube.EventTypeEmailClicked: `{"type":"email.clicked","created_at":"2026-08-13T09:00:09Z","data":{` +
 		messageContext + `,"click":{"ipAddress":"203.0.113.7","userAgent":"Mozilla/5.0",
 		"timestamp":"2026-08-13T09:00:09Z","link":"https://acme.com/pricing"}}}`,
+	mailkube.EventTypeEmailComplained: `{"type":"email.complained","created_at":"2026-10-15T08:30:00.000Z","data":{` +
+		messageContext + `,"complaint":{"recipient":"alice@example.com",
+		"timestamp":"2026-10-15T08:30:00.000Z","feedback_type":"abuse","provider":"yahoo.com"}}}`,
 	mailkube.EventTypeDomainStatus: `{"type":"domain.status","created_at":"2026-08-13T09:00:10Z",
 		"data":{"domain":"acme.com","status":"verified","onboarding_state":"complete",
 		"previous":{"status":"pending","onboarding_state":"dns_published"}}}`,
@@ -143,6 +146,16 @@ var eventChecks = map[string]func(*testing.T, *mailkube.Event){
 			t.Errorf("click = %+v", data.Click)
 		}
 	},
+	mailkube.EventTypeEmailComplained: func(t *testing.T, event *mailkube.Event) {
+		data, ok := event.Data.(*mailkube.ComplainedData)
+		if !ok {
+			t.Fatalf("data is %T, want *ComplainedData", event.Data)
+		}
+		if data.Complaint.Recipient != "alice@example.com" || data.Complaint.FeedbackType != "abuse" ||
+			data.Complaint.Provider != "yahoo.com" || data.Complaint.Timestamp != "2026-10-15T08:30:00.000Z" {
+			t.Errorf("complaint = %+v", data.Complaint)
+		}
+	},
 	mailkube.EventTypeDomainStatus: func(t *testing.T, event *mailkube.Event) {
 		data, ok := event.Data.(*mailkube.DomainStatusData)
 		if !ok {
@@ -168,7 +181,7 @@ var eventChecks = map[string]func(*testing.T, *mailkube.Event){
 // fixture fails here, and a fixture for a type nobody registered fails here too.
 func TestTheCatalogueTheFixturesAndTheChecksAllAgree(t *testing.T) {
 	// The README's event table documents the same set. Update all four together.
-	const documentedEventTypes = 11
+	const documentedEventTypes = 12
 
 	catalogue := mailkube.EventTypes()
 	if len(catalogue) != documentedEventTypes {

@@ -266,6 +266,7 @@ case *mailkube.UnknownData:
 | `email.failed` | `*FailedData` | `Failed` — dropped at dispatch, never transmitted |
 | `email.opened` | `*OpenedData` | `Open` — tracking pixel loaded |
 | `email.clicked` | `*ClickedData` | `Click` — tracked link followed |
+| `email.complained` | `*ComplainedData` | `Complaint`: the recipient reported the message as spam and is now suppressed |
 | `domain.status` | `*DomainStatusData` | a sending domain's status or onboarding transition |
 | `webhook.status` | `*WebhookStatusData` | a webhook endpoint's status transition |
 

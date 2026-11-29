@@ -18,6 +18,7 @@ const (
 	EventTypeEmailFailed          = "email.failed"
 	EventTypeEmailOpened          = "email.opened"
 	EventTypeEmailClicked         = "email.clicked"
+	EventTypeEmailComplained      = "email.complained"
 	EventTypeDomainStatus         = "domain.status"
 	EventTypeWebhookStatus        = "webhook.status"
 )
@@ -37,6 +38,7 @@ var eventTypes = map[string]func() any{
 	EventTypeEmailFailed:          func() any { return &FailedData{} },
 	EventTypeEmailOpened:          func() any { return &OpenedData{} },
 	EventTypeEmailClicked:         func() any { return &ClickedData{} },
+	EventTypeEmailComplained:      func() any { return &ComplainedData{} },
 	EventTypeDomainStatus:         func() any { return &DomainStatusData{} },
 	EventTypeWebhookStatus:        func() any { return &WebhookStatusData{} },
 }
@@ -136,6 +138,19 @@ type ClickContext struct {
 	Link string `json:"link"`
 }
 
+// ComplaintContext is a spam complaint a recipient's mailbox provider reported through its
+// feedback loop.
+//
+// Recipient is the lowercased address that complained, which is now suppressed. Timestamp is when
+// the provider's report arrived. FeedbackType is always "abuse" today and Provider is the domain of
+// the feedback loop. Both stay plain strings, so a value the server adds later never breaks parsing.
+type ComplaintContext struct {
+	Recipient    string `json:"recipient"`
+	Timestamp    string `json:"timestamp"`
+	FeedbackType string `json:"feedback_type"`
+	Provider     string `json:"provider"`
+}
+
 // SuppressionContext is the set of recipients dropped before sending.
 type SuppressionContext struct {
 	Recipients []string `json:"recipients"`
@@ -225,6 +240,12 @@ type OpenedData struct {
 type ClickedData struct {
 	MessageContext
 	Click ClickContext `json:"click"`
+}
+
+// ComplainedData is the data of an email.complained event: the recipient reported the message as spam.
+type ComplainedData struct {
+	MessageContext
+	Complaint ComplaintContext `json:"complaint"`
 }
 
 // DomainStatusData is the data of a domain.status event. It carries no message context.
