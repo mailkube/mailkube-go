@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // DefaultBaseURL is the API base URL used when nothing else is configured.
@@ -53,13 +54,14 @@ func WithTimeout(timeout time.Duration) Option {
 //	mailkube.New(mailkube.WithUserAgentSuffix("mailkube-cli/1.0.0"))
 //	// User-Agent: mailkube-go/1.1.0 mailkube-cli/1.0.0
 //
-// Give it the conventional "name/version" form. Surrounding whitespace is trimmed and a value
-// containing a newline is ignored rather than sanitized, since a header value that could be
-// split is not a value this package will send at all.
+// Give it the conventional "name/version" form. Surrounding whitespace is trimmed, and a value
+// containing a carriage return, a line feed or any non-ASCII character is ignored rather than
+// sanitized: a header value that could be split, or that HTTP cannot carry as ASCII, is not a
+// value this package will send at all, and the User-Agent is then the SDK's own token alone.
 func WithUserAgentSuffix(suffix string) Option {
 	return func(c *Client) {
 		suffix = strings.TrimSpace(suffix)
-		if suffix == "" || strings.ContainsAny(suffix, "\r\n") {
+		if suffix == "" || !isSendable(suffix) {
 			return
 		}
 		c.userAgentSuffix = suffix
@@ -111,7 +113,10 @@ type Client struct {
 
 // New creates a client, resolving configuration from the options then the environment.
 //
-// It returns ErrNoAPIKey when no key is available.
+// It returns ErrNoAPIKey when no key is available, and an error matching ErrMailkube, naming the
+// option or the environment variable but never the key, when the key contains a carriage return,
+// a line feed or a non-ASCII character: it travels as the Authorization header, so such a key
+// could never be sent.
 //
 // The client it builds refuses HTTP redirects. Go's default policy rewrites a redirected
 // PATCH or DELETE into a GET and drops the body, which would turn a redirected cancel into a
@@ -122,11 +127,8 @@ func New(opts ...Option) (*Client, error) {
 		opt(c)
 	}
 
-	if c.apiKey == "" {
-		c.apiKey = os.Getenv(envAPIKey)
-	}
-	if c.apiKey == "" {
-		return nil, ErrNoAPIKey
+	if err := c.resolveAPIKey(); err != nil {
+		return nil, err
 	}
 	if c.baseURL == "" {
 		if fromEnv := os.Getenv(envBaseURL); fromEnv != "" {
@@ -144,6 +146,49 @@ func New(opts ...Option) (*Client, error) {
 	c.ScheduledEmails = newScheduledEmailsService(c)
 	c.Credential = &CredentialService{transport: c}
 	return c, nil
+}
+
+// resolveAPIKey settles the key from the option, then the environment, and refuses one that
+// could not be sent as a header. The check runs here, once, so every request carries a key
+// already known to be sendable and a bad one never reaches the HTTP library, whose own error
+// would be reported as a retryable connection failure.
+func (c *Client) resolveAPIKey() error {
+	source := "WithAPIKey"
+	if c.apiKey == "" {
+		c.apiKey = os.Getenv(envAPIKey)
+		source = envAPIKey
+	}
+	if c.apiKey == "" {
+		return ErrNoAPIKey
+	}
+	if !isSendable(c.apiKey) {
+		return errUnsendable(source)
+	}
+	return nil
+}
+
+// isSendable reports whether a caller value can travel as an HTTP header value: ASCII only, and
+// no carriage return or line feed.
+//
+// This is the one predicate behind every caller-supplied header value (the API key, the
+// User-Agent suffix and the idempotency key). The net/http transport rejects CR and LF with its
+// own error but accepts bytes above 0x7F as obs-text, so a UTF-8 value would otherwise go out as
+// bytes the server never issued.
+func isSendable(value string) bool {
+	for i := 0; i < len(value); i++ {
+		if b := value[i]; b >= utf8.RuneSelf || b == '\r' || b == '\n' {
+			return false
+		}
+	}
+	return true
+}
+
+// errUnsendable is the refusal for a caller value that cannot be sent as a header. It matches
+// ErrMailkube, not ErrConnection, because no request was made and retrying cannot help. The
+// message names the parameter and never quotes the value, which may be a secret.
+func errUnsendable(param string) error {
+	return fmt.Errorf("%w: %s contains a non-ASCII character or a line break, so it cannot be sent as a header",
+		ErrMailkube, param)
 }
 
 // refuseRedirect is the client's redirect policy: never follow one.

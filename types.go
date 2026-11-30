@@ -50,8 +50,9 @@ type Tag struct {
 // SendEmailParams are the parameters for EmailsService.Send.
 //
 // A send carries either raw content (HTML and/or Text) or a saved template (TemplateID).
-// IdempotencyKey travels as the Idempotency-Key header rather than in the body. An empty
-// optional field is omitted from the request entirely rather than sent as null.
+// IdempotencyKey travels as the Idempotency-Key header rather than in the body, so it must be
+// ASCII with no line break. An empty optional field is omitted from the request entirely rather
+// than sent as null.
 type SendEmailParams struct {
 	// From is the sender address, optionally with a display name. Required.
 	From string
@@ -83,7 +84,8 @@ type SendEmailParams struct {
 	Variables map[string]string
 	// Topic is the mailing-list topic slug this send is attributed to.
 	Topic string
-	// IdempotencyKey is sent as the Idempotency-Key header.
+	// IdempotencyKey is sent as the Idempotency-Key header. A value containing a carriage return,
+	// a line feed or a non-ASCII character is refused before any request is made.
 	IdempotencyKey string
 	// ScheduledAt schedules the send instead of delivering it now.
 	ScheduledAt time.Time

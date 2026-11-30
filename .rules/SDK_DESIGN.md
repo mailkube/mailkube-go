@@ -147,7 +147,8 @@ module: `WebhookHandler` is an `http.Handler`, which every framework can mount.
 | Status-to-category table | `statusSentinels` / `sentinelFor` in `errors.go` |
 | One base error type | `ErrMailkube`, wrapped by every sentinel and matched by `APIError.Is` |
 | Documented error names as constants | the `ErrorName*` block in `errors.go` |
-| Idempotency key lifted to a header | `sendSpec` in `emails.go` |
+| Idempotency key lifted to a header, refused first if it cannot be sent | `sendSpec` in `emails.go` |
+| One predicate and one error for a caller value that cannot be a header (API key, suffix, idempotency key) | `isSendable` and `errUnsendable` in `client.go` |
 | Request id attached to errors | `apiErrorFrom` reading `X-Request-Id` |
 | Timeout | `http.Client.Timeout`, set by `New` |
 | Version from build metadata, resolved once | `Version()` over `sync.OnceValue(readVersion)` |

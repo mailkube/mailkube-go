@@ -66,7 +66,14 @@ Pass your own `*http.Client` to add a proxy, custom transport or instrumentation
 
 If you build on top of this SDK, such as a CLI, an internal service or a framework integration,
 pass your own `name/version` to `WithUserAgentSuffix`. It is appended after the SDK's own token,
-so both are visible: `mailkube-go/<version> my-cli/1.0.0`. A value containing a newline is ignored.
+so both are visible: `mailkube-go/<version> my-cli/1.0.0`. A value containing a carriage return, a
+line feed or a non-ASCII character is ignored, and the header is then the SDK's own token alone.
+
+The API key and `IdempotencyKey` travel as HTTP headers, so each must be ASCII with no line break.
+`New` returns an error for a key that is not, and `Emails.Send` returns one for such an
+`IdempotencyKey`, in both cases before any request is made. The error matches `ErrMailkube`, names
+the parameter and never quotes the value; it is not an `ErrConnection`, because retrying cannot
+help.
 
 There are deliberately **no built-in retries**. An error matching `ErrRateLimit` carries
 `RetryAfter` and one matching `ErrServer` is safe to retry with backoff, so the calling
